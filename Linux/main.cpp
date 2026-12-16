@@ -1,5 +1,6 @@
 #include "overlay.hpp"
 #include "chooser.hpp"
+#include "version.hpp"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -148,7 +149,73 @@ bool command(std::string action) {
     return true;
 }
 
+using Status=Picker::Status;
+GSubprocess* request=nullptr;
+
+void notice(Status status) {
+    static guint timer=0;
+    if(timer) { g_source_remove(timer); timer=0; }
+    picker.status=status;
+    if(status==Status::Failed || status==Status::Current || status==Status::BrowserError)
+        timer=g_timeout_add(3500,[](gpointer)->gboolean {
+            timer=0;
+            picker.status=Status::Idle;
+            gtk_widget_queue_draw(view.window);
+            return G_SOURCE_REMOVE;
+        },nullptr);
+    gtk_widget_queue_draw(view.window);
+}
+
+void checkRelease() {
+    if(request) return;
+    // No shell, curl configuration or server-provided URL. A check is always user initiated.
+    request=g_subprocess_new(GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_PIPE |
+                             G_SUBPROCESS_FLAGS_STDERR_SILENCE),nullptr,
+                             "curl","-q","-fsS","--connect-timeout","3","--max-time","7",
+                             "--max-filesize","64","--header","Cache-Control: no-cache",
+                             "https://rlaope.github.io/deltapet/version.txt",nullptr);
+    if(!request) { notice(Status::Failed); return; }
+    notice(Status::Checking);
+    g_subprocess_communicate_async(request,nullptr,nullptr,[](GObject* child,GAsyncResult* res,gpointer) {
+        GBytes* bytes=nullptr;
+        auto* process=G_SUBPROCESS(child);
+        Status result=Status::Failed;
+        if(g_subprocess_communicate_finish(process,res,&bytes,nullptr,nullptr) &&
+           g_subprocess_get_successful(process) && bytes && g_bytes_get_size(bytes)>0) {
+            const char* data=static_cast<const char*>(g_bytes_get_data(bytes,nullptr));
+            auto latest=parseVersion({data,g_bytes_get_size(bytes)});
+            auto current=parseVersion(DELTAPET_VERSION);
+            if(latest && current) result=*latest>*current ? Status::Newer : Status::Current;
+        }
+        if(bytes) g_bytes_unref(bytes);
+        g_clear_object(&request);
+        notice(result);
+    },nullptr);
+}
+
+gboolean tooltip(GtkWidget*,gint x,gint y,gboolean keyboard,GtkTooltip* tip,gpointer) {
+    if(keyboard) return FALSE;
+    int item=picker.hit({double(x),double(y)});
+    if(item!=Picker::Check && item!=Picker::Quit) return FALSE;
+    gtk_tooltip_set_text(tip,item==Picker::Check ? "Check for updates" : "Quit DeltaPet");
+    GdkRectangle area{picker.x+(item==Picker::Check ? 223 : 259),picker.y+121,36,36};
+    gtk_tooltip_set_tip_area(tip,&area);
+    return TRUE;
+}
+
 void choose(int item) {
+    if(item==Picker::Check) { checkRelease(); return; }
+    if(item==Picker::Notice) {
+        if(picker.status==Status::Checking) return;
+        if(picker.status==Status::Newer &&
+           !gtk_show_uri_on_window(GTK_WINDOW(view.window),"https://rlaope.github.io/deltapet/",
+                                   GDK_CURRENT_TIME,nullptr)) {
+            notice(Status::BrowserError);
+            return;
+        }
+        notice(Status::Idle);
+        return;
+    }
     picker.open=false;
     if(item<0) { update(); return; }
     if(item<6) {
@@ -167,7 +234,7 @@ void choose(int item) {
     else if(item==8) scene.paused=!scene.paused;
     else if(item==9) { command("--layer"); return; }
     else if(item==10) { command("--toggle"); return; }
-    else if(item==11) { command("--quit"); return; }
+    else if(item==Picker::Quit) { command("--quit"); return; }
     play("select");
     changed();
 }
@@ -278,6 +345,8 @@ void startApp(GtkApplication* app) {
     auto* w=view.window;
     gtk_window_set_icon_from_file(GTK_WINDOW(w),(root/"icon.png").c_str(),nullptr);
     gtk_widget_add_events(w,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK);
+    gtk_widget_set_has_tooltip(w,true);
+    g_signal_connect(w,"query-tooltip",G_CALLBACK(tooltip),nullptr);
     g_signal_connect(w,"draw",G_CALLBACK(render),nullptr);
     g_signal_connect(w,"button-press-event",G_CALLBACK(press),nullptr);
     g_signal_connect(w,"button-release-event",G_CALLBACK(release),nullptr);
@@ -318,6 +387,10 @@ int main(int argc,char** argv) {
     auto* app=gtk_application_new("io.github.rlaope.DeltaPet",G_APPLICATION_HANDLES_COMMAND_LINE);
     g_signal_connect(app,"command-line",G_CALLBACK(dispatch),nullptr);
     int status=g_application_run(G_APPLICATION(app),argc,argv);
+    if(request) {
+        g_subprocess_force_exit(request);
+        g_clear_object(&request);
+    }
     shutdownAudio();
     g_object_unref(app);
     return status;

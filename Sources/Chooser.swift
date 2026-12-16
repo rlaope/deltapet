@@ -8,12 +8,23 @@ final class Chooser: Canvas, NSViewToolTipOwner {
     static let footer: CGFloat = 48
     private static let split: CGFloat = 42 + footer
     static let size = CGSize(width: column * CGFloat(Hero.allCases.count) + 2 * inset, height: 132 + footer)
-    private static let restRect = Rect(x: inset, y: inset, width: size.width / 2 - inset, height: footer)
+    private static let restRect = Rect(x: inset, y: inset, width: 108, height: footer)
     private static let soundRect = restRect.offsetBy(dx: restRect.width, dy: 0)
+
+    private static let updateRect = Rect(x: 222, y: 12, width: 36, height: 36)
+    private static let quitRect = updateRect.offsetBy(dx: 36, dy: 0)
+    private static let messageRect = restRect.union(soundRect)
+    private var overUpdate = false
+    private var overQuit = false
+    private var quitPressed = false
+    var quit: (() -> Void)?
+    var checkForUpdates: (() -> Void)?
+    var openDownload: (() -> Void)?
+    var updateResult: Updates.Result? { didSet { needsDisplay = true } }
 
     var art: Library!
     var selected: Set<Hero> = [] { didSet { needsDisplay = true } }
-    var source: Hero = .kris { didSet { hover = nil; restHot = false; soundHot = false; needsDisplay = true } }
+    var source: Hero = .kris { didSet { hover = nil; restHot = false; soundHot = false; overQuit = false; overUpdate = false; quitPressed = false; needsDisplay = true } }
     var choose: ((Hero, Bool) -> Void)?
     var close: (() -> Void)?
     var resting = false { didSet { needsDisplay = true } }
@@ -45,12 +56,17 @@ final class Chooser: Canvas, NSViewToolTipOwner {
         setAccessibilityRole(.group)
         setAccessibilityLabel("Choose party members")
         for target in targets { addToolTip(target.rect, owner: self, userData: nil) }
+        addToolTip(Self.updateRect, owner: self, userData: nil)
+        addToolTip(Self.quitRect, owner: self, userData: nil)
         addToolTip(Self.restRect, owner: self, userData: nil)
         addToolTip(Self.soundRect, owner: self, userData: nil)
     }
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag,
               point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        if Self.quitRect.contains(point) { return "Quit DeltaPet" }
+        if Self.updateRect.contains(point) { return "Check for updates" }
+        if let updateResult, Self.messageRect.contains(point) { return updateResult.label }
         if Self.restRect.contains(point) { return resting ? "Leave the campfire" : "Rest by the campfire" }
         if Self.soundRect.contains(point) { return fireSoundOn ? "Mute the campfire" : "Unmute the campfire" }
         guard let t = target(at: point) else { return "" }
@@ -63,6 +79,8 @@ final class Chooser: Canvas, NSViewToolTipOwner {
     override func resetCursorRects() {
         super.resetCursorRects()
         for target in targets { addCursorRect(target.rect, cursor: .pointingHand) }
+        addCursorRect(Self.quitRect, cursor: .pointingHand)
+        addCursorRect(Self.updateRect, cursor: .pointingHand)
         addCursorRect(Self.restRect, cursor: .pointingHand)
         addCursorRect(Self.soundRect, cursor: .pointingHand)
     }
@@ -75,7 +93,12 @@ final class Chooser: Canvas, NSViewToolTipOwner {
         let next = target(at: local)
         let overRest = Self.restRect.contains(local)
         let overSound = Self.soundRect.contains(local)
-        guard next != hover || overRest != restHot || overSound != soundHot else { return }
+        let check = Self.updateRect.contains(local)
+        let exit = Self.quitRect.contains(local)
+        guard next != hover || overRest != restHot || overSound != soundHot ||
+              check != overUpdate || exit != overQuit else { return }
+        overUpdate = check
+        overQuit = exit
         hover = next
         restHot = overRest
         soundHot = overSound
@@ -85,10 +108,29 @@ final class Chooser: Canvas, NSViewToolTipOwner {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        quitPressed = Self.quitRect.contains(point)
+        if quitPressed { return }
+        if Self.updateRect.contains(point) {
+            if updateResult != .checking { checkForUpdates?() }
+            return
+        }
+        if let updateResult, Self.messageRect.contains(point) {
+            switch updateResult {
+            case .newer: openDownload?()
+            case .unavailable: checkForUpdates?()
+            case .current: self.updateResult = nil
+            case .checking: break
+            }
+            return
+        }
         if Self.restRect.contains(point) { toggleRest?(); return }
         if Self.soundRect.contains(point) { toggleFireSound?(); return }
         guard let t = target(at: point) else { return }
         choose?(t.hero, t.checkbox)
+    }
+    override func mouseUp(with event: NSEvent) {
+        defer { quitPressed = false }
+        if quitPressed && Self.quitRect.contains(convert(event.locationInWindow, from: nil)) { quit?() }
     }
     override func rightMouseDown(with event: NSEvent) { close?() }
 
@@ -108,7 +150,7 @@ final class Chooser: Canvas, NSViewToolTipOwner {
         for hero in Hero.allCases {
             let top = Target(hero: hero, checkbox: false).rect
             let bottom = Target(hero: hero, checkbox: true).rect
-            let focused = !restHot && !soundHot && (hover?.hero ?? source) == hero
+            let focused = !restHot && !soundHot && !overQuit && !overUpdate && (hover?.hero ?? source) == hero
             let checked = selected.contains(hero)
             let toggleHot = hover == Target(hero: hero, checkbox: true)
             let x = top.midX
@@ -174,6 +216,31 @@ final class Chooser: Canvas, NSViewToolTipOwner {
         let silent = ["......gg........",".....ggg........","....gggg........","...ggggg..xx..xx",
                       "gggggggg...xxxx.","gggggggg....xx..","gggggggg....xx..","gggggggg...xxxx.",
                       "...ggggg..xx..xx","....gggg........",".....ggg........","......gg........"]
+        func glyph(_ rows: [String], in rect: Rect, color: NSColor) {
+            ctx.setFillColor(color.cgColor)
+            for (y, row) in rows.enumerated() {
+                for (x, cell) in row.enumerated() where cell == "#" {
+                    ctx.fill(Rect(x: rect.midX - 8 + CGFloat(x*2), y: rect.midY + 6 - CGFloat(y*2),
+                                  width: 2, height: 2))
+                }
+            }
+        }
+        let gray = NSColor(white: 0.62, alpha: 1)
+        glyph(["..####.#",".##..###","##...###","#...####","#.......","##....##",".##..##.","..####.."],
+              in: Self.updateRect, color: overUpdate ? .yellow : gray)
+        glyph(["##....##","###..###",".######.","..####..","..####..",".######.","###..###","##....##"],
+              in: Self.quitRect, color: overQuit ? .systemRed : gray)
+        if let updateResult {
+            let ink: NSColor
+            if case .newer = updateResult { ink = .yellow } else { ink = .white }
+            let label = NSAttributedString(string: updateResult.label, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium), .foregroundColor: ink
+            ])
+            ctx.setShouldAntialias(true)
+            label.draw(at: Point(x: (Self.messageRect.midX - label.size().width/2).rounded(),
+                                 y: (Self.messageRect.midY - label.size().height/2).rounded()))
+            return
+        }
         button(Self.restRect, active: resting, hot: restHot, pixels: flame)
         button(Self.soundRect, active: fireSoundOn, hot: soundHot, pixels: fireSoundOn ? speaker : silent)
     }

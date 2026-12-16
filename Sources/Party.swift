@@ -19,6 +19,8 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
     var timer: Timer?
     var monitor: Any?
     var pausedAudio: [AVAudioPlayer] = []
+    private var updateTask: URLSessionDataTask?
+    private var updateTimer: Timer?
     var anchor = Point.zero
     private(set) var restarting = false
 
@@ -52,6 +54,12 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
             self.art.play("select")
         }
         menu.close = { [weak self] in self?.dismiss() }
+        menu.quit = { NSApp.terminate(nil) }
+        menu.checkForUpdates = { [weak self] in self?.checkForUpdates() }
+        menu.openDownload = { [weak self] in
+            self?.dismiss()
+            NSWorkspace.shared.open(Updates.site)
+        }
         arrange(restore:true)
     }
     func run() {
@@ -217,8 +225,27 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
         art.play("open")
         chooser.present(at: Point(x:x,y:y).clamped(area))
     }
+    private func checkForUpdates() {
+        guard updateTask == nil else { return }
+        updateTimer?.invalidate()
+        menu.updateResult = .checking
+        updateTask = Updates.check { [weak self] result in
+            guard let self, self.chooser.isVisible else { return }
+            self.updateTask = nil
+            self.menu.updateResult = result
+            let delay: TimeInterval
+            if case .newer = result { delay = 12 } else { delay = 3 }
+            self.updateTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+                self?.menu.updateResult = nil
+            }
+        }
+    }
     func dismiss() {
         guard chooser.isVisible else { return }
+        updateTask?.cancel()
+        updateTask = nil
+        updateTimer?.invalidate()
+        menu.updateResult = nil
         chooser.orderOut(nil)
         art.stop("open")
         if !art.muted { pausedAudio.forEach { $0.play() } }

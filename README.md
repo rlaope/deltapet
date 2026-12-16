@@ -6,8 +6,8 @@ Kris, Susie and Ralsei walk around your desktop. Pick a companion, drag them som
 
 - **Windows 10/11 x64** — Run the installer, then double-click DeltaPet on your desktop. Launching it again brings back a hidden party.
 - **Apple Silicon** — Use the standard Mac download (macOS 13 or later). This universal app also runs on Intel Macs with macOS 13 or later.
-- **Intel Mac** — Use the [Intel download](https://github.com/rlaope/deltapet/releases/download/v1.3.1/DeltaPet-Intel-Mac.dmg) for macOS 10.15 Catalina or later.
-- **Linux x86-64** — [Download the Linux archive](https://github.com/rlaope/deltapet/releases/download/v1.3.1/DeltaPet-Linux-x86_64.tar.gz), extract it and run `./deltapet` or `./install.sh` inside the DeltaPet folder. See [Linux setup](Linux/README.md) for dependencies and Wayland support.
+- **Intel Mac** — Use the [Intel download](https://github.com/rlaope/deltapet/releases/download/v1.3.2/DeltaPet-Intel-Mac.dmg) for macOS 10.15 Catalina or later.
+- **Linux x86-64** — [Download the Linux archive](https://github.com/rlaope/deltapet/releases/download/v1.3.2/DeltaPet-Linux-x86_64.tar.gz), extract it and run `./deltapet` or `./install.sh` inside the DeltaPet folder. See [Linux setup](Linux/README.md) for dependencies and Wayland support.
 
 On either Mac, open the disk image, drag DeltaPet to Applications, then open it. Click the red SOUL in the menu bar to hide, show, restart or quit the app. To launch it after quitting, open DeltaPet in Applications.
 
@@ -16,6 +16,8 @@ The Windows installer is unsigned. The Mac build is ad hoc signed and has no App
 ## Controls
 
 Click Kris to swing, Susie to charge and cast Rude Buster toward your pointer, or Ralsei to blush and heal. Hold and drag to move a character. Right-click for portraits and party checkboxes. Click the flame to gather or leave camp, and the speaker to toggle just the fire sound. Drag a seated character to move the group.
+
+In the lower-right corner of the picker, **↻** checks for updates and **×** quits DeltaPet. The update check runs only when you click it. If a newer version is available, you can open the download page and install it yourself. Your party settings are saved when you quit.
 
 ## Development
 

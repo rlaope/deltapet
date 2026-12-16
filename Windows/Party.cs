@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,6 +29,7 @@ internal sealed class Party : IDisposable
     readonly Stage stage;
     readonly Forms.NotifyIcon tray;
     Window? chooser;
+    bool checkingForUpdates;
     Point offset;
     internal Point FireCenter;
     internal bool Rest,
@@ -809,17 +814,39 @@ internal sealed class Party : IDisposable
             col.Children.Add(check);
             row.Children.Add(col);
         }
+        panel.Children.Add(CreateFooter(
+            async (_, _) => await CheckForUpdates(),
+            (_, _) =>
+            {
+                CloseChooser();
+                Application.Current.Shutdown();
+            }
+        ));
+        chooser = Native.Window(300, 178);
+        chooser.Content = border;
+        var screen = screens.FirstOrDefault(s => s.Contains(pet.Feet));
+        if (screen.Width == 0)
+            screen = screens[0];
+        chooser.Left = Math.Clamp(pet.Feet.X + 30 * Scale, screen.Left, screen.Right - 300);
+        chooser.Top = Math.Clamp(pet.Feet.Y - 180, screen.Top, screen.Bottom - 178);
+        chooser.Deactivated += (_, _) => CloseChooser();
+        chooser.ShowActivated = true;
+        chooser.Show();
+        chooser.Activate();
+    }
+
+    internal StackPanel CreateFooter(RoutedEventHandler check, RoutedEventHandler quit)
+    {
         var footer = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        panel.Children.Add(footer);
         var fire = new Button
         {
             Content = Icon(true),
             FontSize = 25,
-            Width = 138,
+            Width = 108,
             Height = 45,
             Background = Brushes.Black,
             Foreground = Brushes.White,
@@ -834,7 +861,7 @@ internal sealed class Party : IDisposable
         {
             Content = Icon(false),
             FontSize = 25,
-            Width = 138,
+            Width = 108,
             Height = 45,
             Background = Brushes.Black,
             Foreground = Brushes.White,
@@ -848,17 +875,50 @@ internal sealed class Party : IDisposable
             Save();
         };
         footer.Children.Add(sound);
-        chooser = Native.Window(300, 178);
-        chooser.Content = border;
-        var screen = screens.FirstOrDefault(s => s.Contains(pet.Feet));
-        if (screen.Width == 0)
-            screen = screens[0];
-        chooser.Left = Math.Clamp(pet.Feet.X + 30 * Scale, screen.Left, screen.Right - 300);
-        chooser.Top = Math.Clamp(pet.Feet.Y - 180, screen.Top, screen.Bottom - 178);
-        chooser.Deactivated += (_, _) => CloseChooser();
-        chooser.ShowActivated = true;
-        chooser.Show();
-        chooser.Activate();
+        footer.Children.Add(new UtilityButton(false, check));
+        footer.Children.Add(new UtilityButton(true, quit));
+        return footer;
+    }
+
+    async Task CheckForUpdates()
+    {
+        CloseChooser();
+        if (checkingForUpdates)
+            return;
+        checkingForUpdates = true;
+        try
+        {
+            var latest = await Updates.LatestAsync();
+            if (overlay.Dispatcher.HasShutdownStarted || !overlay.IsLoaded)
+                return;
+            if (latest <= Updates.Installed)
+            {
+                MessageBox.Show(overlay, $"DeltaPet {Updates.Installed} is up to date.", "DeltaPet");
+                return;
+            }
+            if (MessageBox.Show(
+                overlay,
+                $"DeltaPet {latest} is available. Open the download page?",
+                "DeltaPet",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information
+            ) == MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo(Updates.Site) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or FormatException)
+        {
+            if (!overlay.Dispatcher.HasShutdownStarted && overlay.IsLoaded)
+                MessageBox.Show(overlay, "Could not check for updates. Please try again later.", "DeltaPet");
+        }
+        catch (Win32Exception)
+        {
+            if (!overlay.Dispatcher.HasShutdownStarted && overlay.IsLoaded)
+                MessageBox.Show(overlay, "Could not open the download page. Visit " + Updates.Site, "DeltaPet");
+        }
+        finally
+        {
+            checkingForUpdates = false;
+        }
     }
 
     Stage Icon(bool flame)

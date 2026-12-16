@@ -70,12 +70,12 @@ after(5.42) {
 }
 after(5.75) { testClick(party.pets[0],.rightMouseDown) }
 after(5.92) { capture(party.chooser,"resume") }
-after(6.26) { campButton(222) }
+after(6.26) { campButton(168) }
 after(6.46) {
     precondition(!party.menu.fireSoundOn && party.camp != nil)
     capture(party.chooser,"quiet")
 }
-after(6.83) { campButton(222) }
+after(6.83) { campButton(168) }
 after(7.05) {
     precondition(party.menu.fireSoundOn)
     campButton()

@@ -105,6 +105,37 @@ func runTests() throws {
     precondition(chooserHasInput())
     print("WindowServer chooser hit confirmed")
     try snap("chooser",origin,700,230)
+    precondition(Updates.compare("1.3.10\n", installed:"1.3.2") == .newer("1.3.10"))
+    for release in ["1.3.2", "1.3.1", "0.9.9"] {
+        precondition(Updates.compare(release, installed:"1.3.2") == .current)
+    }
+    for bad in ["", "<html>", "1.3", "1.3.-3", "1.3.2.1", "1.3.333333"] {
+        precondition(Updates.compare(bad, installed:"1.3.2") == .unavailable)
+    }
+    let update = Point(x:240,y:30), quit = Point(x:276,y:30)
+    let menu = party.menu
+    let actions = (menu.checkForUpdates,menu.openDownload,menu.quit)
+    var checks = 0, opens = 0, quits = 0
+    menu.checkForUpdates = { checks += 1; menu.updateResult = .checking }
+    menu.openDownload = { opens += 1 }
+    menu.quit = { quits += 1 }
+    send(party.chooser,.leftMouseDown,update)
+    send(party.chooser,.leftMouseDown,update)
+    precondition(checks == 1 && !menu.resting)
+    menu.updateResult = .newer("1.3.10")
+    send(party.chooser,.leftMouseDown,Point(x:60,y:30))
+    precondition(opens == 1 && party.camp == nil)
+    try snap("update-offer", party.chooser.frame.origin, 300, 180)
+    menu.updateResult = nil
+    send(party.chooser,.leftMouseDown,quit)
+    send(party.chooser,.leftMouseUp,update)
+    precondition(quits == 0)
+    send(party.chooser,.leftMouseDown,quit)
+    send(party.chooser,.leftMouseUp,quit)
+    precondition(quits == 1 && party.active.count == 3)
+    (menu.checkForUpdates,menu.openDownload,menu.quit) = actions
+    print("PASS update version parsing, single check, download offer and deliberate quit")
+
     send(party.chooser,.leftMouseDown,Point(x:150,y:74+Chooser.footer))
     precondition(party.active == [.susie] && !party.chooser.isVisible)
     click(s,right:true)
@@ -117,7 +148,7 @@ func runTests() throws {
     advance(47)
     click(s,right:true)
     let fireButton = Point(x:78,y:30)
-    let soundButton = Point(x:222,y:30)
+    let soundButton = Point(x:168,y:30)
     art.muted = false
     send(party.chooser,.leftMouseDown,fireButton)
     let firstCamp = party.camp!

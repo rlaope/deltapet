@@ -11,7 +11,9 @@ On Ubuntu 22.04 or Debian 12, the runtime packages are libgtk-3-0,
 libjson-glib-1.0-0, libpulse0 and libgtk-layer-shell0.
 
 Click a character to act, drag to move, or right-click to choose companions
-and toggle the campfire.
+and toggle the campfire. Click the circular arrow to check for updates
+(requires curl). Click the update notice to visit the download page.
+The × button quits DeltaPet.
 
 https://github.com/rlaope/deltapet
 Unofficial fan app. DELTARUNE © Toby Fox and respective creators.

@@ -16,7 +16,8 @@ x=$((w/2-90))
 y=$((h-80))
 capture() { import -window root "$out/$1.png"; }
 capture empty
-"$app" --pause > "$out/app.log" 2>&1 &
+# Exercise the actual curl failure path without reaching the network.
+https_proxy=http://127.0.0.1:1 no_proxy='' NO_PROXY='' "$app" --pause > "$out/app.log" 2>&1 &
 pid=$!
 timeout 15 xdotool search --sync --onlyvisible --name '^DeltaPet$'
 sleep .5
@@ -24,6 +25,9 @@ capture party
 xdotool mousemove "$x" "$((y-24))" click 3
 sleep .2
 capture chooser
+xdotool mousemove "$((x+301))" "$((y-63))" click 1
+sleep .3
+capture updates
 xdotool mousemove "$((x+135))" "$((y-63))" click 1
 sleep .3
 capture camp
@@ -39,7 +43,15 @@ capture dragged
 timeout 5 "$app" --toggle
 sleep .2
 capture hidden
-timeout 5 "$app" --quit
+# Reveal the party, then quit from the picker on the dragged Kris.
+timeout 5 "$app" --show
+sleep .2
+xdotool mousemove 280 315 click 3
+sleep .2
+xdotool mousemove 617 277
+sleep .15
+capture quit
+xdotool click 1
 timeout 10 tail --pid="$pid" -f /dev/null
 wait "$pid"
 pid=
@@ -58,6 +70,12 @@ def changed(a, b):
     return mask.width * mask.height - mask.histogram()[0]
 assert 1200 < changed("party", "empty") < 35000
 assert changed("chooser","party") > 3000
+checker = image("updates")
+x, y = checker.width // 2 - 30, checker.height - 282
+footer = (x+4, y+164, x+296, y+198)
+assert ImageChops.difference(checker, image("chooser")).crop(footer).getbbox()
+assert (255,255,0) in checker.crop((x+232,y+130,x+250,y+149)).getdata()
+assert (255,83,83) in image("quit").crop((609,268,626,286)).getdata()
 assert (255,254,209) in image("camp").getdata()
 assert changed("charge","party") > 250
 assert 100 < changed("hidden","empty") < 1800
@@ -65,5 +83,5 @@ cfg=ConfigParser()
 cfg.read(Path(sys.argv[2])/"deltapet/party.ini")
 assert cfg.getboolean("party","paused")
 assert (cfg.getint("kris","x"),cfg.getint("kris","y")) == (280,340)
-print("PASS X11 overlay, right-click, campfire, Susie, drag, hide and quit")
+print("PASS X11 overlay, right-click, campfire, Susie, drag, hide, manual update check and quit via X")
 PY

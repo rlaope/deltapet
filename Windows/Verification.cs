@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -58,6 +59,46 @@ internal static class Verification
                 if (stream.Length < 100)
                     throw new Exception("Empty render " + name);
             }
+            var baseline = Updates.Parse("1.3.2\n");
+            if (
+                Updates.Installed != Updates.Parse(Updates.Installed.ToString())
+                || Updates.Parse("1.3.10") <= baseline
+                || Updates.Parse("1.2.12") >= baseline
+            )
+                throw new Exception("Wrong release version ordering");
+            foreach (string invalid in new[] { "", "1.3", "1.3.2.1", "<html>", "1.4.0\nhttps://example.org" })
+            {
+                try
+                {
+                    Updates.Parse(invalid);
+                    throw new Exception("Accepted invalid update metadata");
+                }
+                catch (FormatException) { }
+            }
+            int checkCount = 0, quitCount = 0;
+            var footer = party.CreateFooter((_, _) => checkCount++, (_, _) => quitCount++);
+            footer.Measure(new Size(288, 45));
+            footer.Arrange(new Rect(0, 0, 288, 45));
+            footer.UpdateLayout();
+            var update = (UtilityButton)footer.Children[2];
+            var quit = (UtilityButton)footer.Children[3];
+            if (
+                !Equals(update.ToolTip, "Check for updates")
+                || !Equals(quit.ToolTip, "Quit DeltaPet")
+                || update.ActualWidth < 32 || quit.ActualWidth < 32
+                || update.TranslatePoint(new Point(), footer).X != 216
+                || quit.TranslatePoint(new Point(), footer).X != 252
+            )
+                throw new Exception("Invalid picker controls");
+            update.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (checkCount != 1 || quitCount != 0)
+                throw new Exception("Update button action mismatch");
+            quit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (checkCount != 1 || quitCount != 1)
+                throw new Exception("Quit button action mismatch");
+            var footerImage = new RenderTargetBitmap(288, 45, 96, 96, PixelFormats.Pbgra32);
+            footerImage.Render(footer);
+            Capture("chooser-footer", dc => dc.DrawImage(footerImage, new Rect(18, 182, 864, 135)));
             foreach (var pet in party.Pets)
             {
                 party.Attack(pet);
@@ -168,6 +209,8 @@ internal static class Verification
                         scenarios = new[]
                         {
                             "resources decode",
+                            "numeric release versions and malformed metadata",
+                            "picker update and quit controls",
                             "three dispatched action poses",
                             "rude buster trail",
                             "eight impact fragments",
