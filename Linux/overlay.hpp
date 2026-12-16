@@ -60,8 +60,8 @@ public:
             gtk_window_set_type_hint(w, GDK_WINDOW_TYPE_HINT_UTILITY);
             gtk_window_stick(w);
             gtk_window_move(w, bounds.x, bounds.y);
-            gtk_window_set_default_size(w, bounds.width, bounds.height);
         }
+        gtk_window_set_default_size(w, bounds.width, bounds.height);
         return true;
     }
 

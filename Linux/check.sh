@@ -3,7 +3,8 @@ set -euo pipefail
 app="$1/deltapet"
 out="$PWD/build/checks/x11"
 mkdir -p "$out"
-export XDG_CONFIG_HOME="$out/config" GDK_BACKEND=x11
+XDG_CONFIG_HOME=$(mktemp -d "$out/profile.XXXXXXXX")
+export XDG_CONFIG_HOME GDK_BACKEND=x11
 openbox >"$out/openbox.log" 2>&1 &
 wm=$!
 xcompmgr -n >"$out/compositor.log" 2>&1 &
@@ -44,7 +45,7 @@ wait "$pid"
 pid=
 cat "$out/app.log"
 cat "$XDG_CONFIG_HOME/deltapet/party.ini"
-/usr/bin/python3 - "$out" <<'PY'
+/usr/bin/python3 - "$out" "$XDG_CONFIG_HOME" <<'PY'
 from pathlib import Path
 from PIL import Image, ImageChops
 from configparser import ConfigParser
@@ -61,7 +62,7 @@ assert (255,254,209) in image("camp").getdata()
 assert changed("charge","party") > 250
 assert 100 < changed("hidden","empty") < 1800
 cfg=ConfigParser()
-cfg.read(root/"config/deltapet/party.ini")
+cfg.read(Path(sys.argv[2])/"deltapet/party.ini")
 assert cfg.getboolean("party","paused")
 assert (cfg.getint("kris","x"),cfg.getint("kris","y")) == (280,340)
 print("PASS X11 overlay, right-click, campfire, Susie, drag, hide and quit")

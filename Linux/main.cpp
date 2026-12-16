@@ -99,7 +99,7 @@ void paint(cairo_t* cr) {
 }
 
 gboolean render(GtkWidget* w,cairo_t* cr,gpointer) {
-    if(!view.nativeLayer && !gtk_widget_is_composited(w)) {
+    if(!view.nativeLayer && !gdk_screen_is_composited(gtk_widget_get_screen(w))) {
         // A legacy X11 server without a compositor needs an explicit bounding shape.
         auto* image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,scene.width,scene.height);
         auto* buffer=cairo_create(image);
@@ -127,7 +127,10 @@ bool command(std::string action) {
         g_application_quit(g_application_get_default());
         return true;
     }
-    if(action=="--toggle") hidden=!hidden;
+    if(action=="--toggle") {
+        hidden=!hidden;
+        if(hidden) stopSounds();
+    }
     else if(action=="--layer") {
         behind=!behind;
         view.stack(behind);
@@ -180,6 +183,7 @@ gboolean press(GtkWidget*,GdkEventButton* e,gpointer) {
         if(!p.enabled || cursor.x<r.x || cursor.x>=r.x+r.width ||
            cursor.y<r.y || cursor.y>=r.y+r.height) continue;
         if(e->button==3) {
+            stopSounds();
             picker.show(scene,p.feet);
             update();
         } else if(e->button==1) {
@@ -233,13 +237,18 @@ gboolean advance(gpointer) {
         gdk_window_get_device_position(window,gdk_seat_get_pointer(seat),&x,&y,nullptr);
         cursor={double(x),double(y)};
     }
+    if(scene.paused && !scene.rest && scene.bolts.empty() &&
+       std::none_of(scene.pets.begin(),scene.pets.end(),[](auto& p){return p.action>=0;}))
+        return G_SOURCE_CONTINUE;
     scene.tick(cursor);
     update();
     return G_SOURCE_CONTINUE;
 }
 
-void resized(GtkWidget*,GdkRectangle* size,gpointer) {
-    if(size->width<2 || size->height<2) return;
+void resized(GtkWidget* w,GdkRectangle* size,gpointer) {
+    // GTK can allocate 200x200 before layer-shell receives the monitor geometry.
+    if(!gtk_widget_get_mapped(w) || size->width<2 || size->height<2) return;
+    if(scene.width==size->width && scene.height==size->height) return;
     scene.width=size->width;
     scene.height=size->height;
     for(auto& p:scene.pets) {
