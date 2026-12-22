@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(DeltaPet VERSION 1.3.2 LANGUAGES CXX)
+project(DeltaPet VERSION 1.3.3 LANGUAGES CXX)
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 pkg_check_modules(DEPS REQUIRED IMPORTED_TARGET gtk+-3.0 json-glib-1.0 libpulse-simple)

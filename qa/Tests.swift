@@ -43,6 +43,19 @@ func runTests() throws {
         send(p.panel,right ? .rightMouseDown : .leftMouseDown,pt)
         send(p.panel,right ? .rightMouseUp : .leftMouseUp,pt,1.09)
     }
+    func expectHit(_ panel: NSWindow, at point: Point) {
+        // WindowServer can take longer to present a panel under Rosetta.
+        let deadline = ProcessInfo.processInfo.systemUptime + 1
+        while NSWindow.windowNumber(at:point,belowWindowWithWindowNumber:0) != panel.windowNumber {
+            precondition(ProcessInfo.processInfo.systemUptime < deadline, "Panel did not receive input at \(point)")
+            RunLoop.main.run(until:Date(timeIntervalSinceNow:0.01))
+        }
+        precondition(panel.isVisible && panel.isOnActiveSpace)
+    }
+    func expectChooser(_ pet: Companion) {
+        precondition(party.menu.source == pet.hero && party.screen(pet.feet).contains(party.chooser.frame))
+        expectHit(party.chooser,at:party.chooser.frame.origin + Point(x:150,y:74+Chooser.footer))
+    }
     func render(_ id: String, _ offset: Point, _ width: Int, _ height: Int) -> NSBitmapImageRep {
         let image = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:width,pixelsHigh:height,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
         let context = NSGraphicsContext(bitmapImageRep:image)!
@@ -84,6 +97,11 @@ func runTests() throws {
     click(s,right:true)
     let charging = party.pausedAudio
     precondition(charging.count==1 && charging[0].currentTime>0)
+    party.activeSpaceChanged()
+    precondition(!party.chooser.isVisible && party.pausedAudio.isEmpty && charging[0].isPlaying)
+    click(s,right:true)
+    expectChooser(s)
+    precondition(party.pausedAudio.contains(where: { $0 === charging[0] }))
     send(party.chooser,.leftMouseDown,Point(x:150,y:24+Chooser.footer))
     party.dismiss()
     precondition(party.pausedAudio.isEmpty && !charging[0].isPlaying)
@@ -93,16 +111,7 @@ func runTests() throws {
     setup()
     click(s,right:true)
     precondition(party.chooser.isVisible && party.active.count==3)
-    // WindowServer can take longer to present the first chooser under Rosetta.
-    let deadline = ProcessInfo.processInfo.systemUptime + 1
-    let menuPoint = party.chooser.frame.origin + Point(x:150,y:74+Chooser.footer)
-    func chooserHasInput() -> Bool {
-        NSWindow.windowNumber(at:menuPoint,belowWindowWithWindowNumber:0) == party.chooser.windowNumber
-    }
-    while !chooserHasInput() && ProcessInfo.processInfo.systemUptime < deadline {
-        RunLoop.main.run(until:Date(timeIntervalSinceNow:0.01))
-    }
-    precondition(chooserHasInput())
+    expectChooser(s)
     print("WindowServer chooser hit confirmed")
     try snap("chooser",origin,700,230)
     precondition(Updates.compare("1.3.10\n", installed:"1.3.2") == .newer("1.3.10"))
@@ -229,6 +238,23 @@ func runTests() throws {
     send(k.panel,.leftMouseDragged,hand+drag,1.3)
     send(k.panel,.leftMouseUp,hand,1.55)
     for (i,p) in party.pets.enumerated() { precondition(p.feet == seats[i]+drag) }
+    // A Space change can interrupt a drag before AppKit sends mouseUp.
+    send(k.panel,.leftMouseDown,hand)
+    send(k.panel,.leftMouseDragged,hand+Point(x:10,y:0),1.3)
+    precondition(k.pressed != nil && k.dragged)
+    let center = fire.center, seated = party.pets.map(\.feet)
+    for pet in party.pets {
+        party.activeSpaceChanged()
+        precondition(!party.chooser.isVisible && party.pets.allSatisfy { $0.pressed == nil && !$0.dragged })
+        precondition(party.camp === fire && fire.center == center && art.firePlaying)
+        precondition(party.pets.map(\.feet) == seated)
+        expectHit(pet.panel,at:pet.feet+Point(x:0,y:35))
+        click(pet,right:true)
+        expectChooser(pet)
+    }
+    try snap("space-chooser",party.chooser.frame.origin,300,180)
+    party.dismiss()
+    print("PASS Space change dismisses picker, resumes audio, clears interrupted drag and accepts first right-click on every camper")
     click(s,right:true)
     try snap("camp-menu",fire.center-Point(x:156,y:92),580,251)
     for x in [54,150,54,150] {

@@ -1,6 +1,6 @@
 # DeltaPet for Linux
 
-Download [DeltaPet for Linux x86-64](https://github.com/rlaope/deltapet/releases/download/v1.3.2/DeltaPet-Linux-x86_64.tar.gz). Extract the whole archive. In the extracted DeltaPet folder, run:
+Download [DeltaPet for Linux x86-64](https://github.com/rlaope/deltapet/releases/download/v1.3.3/DeltaPet-Linux-x86_64.tar.gz). Extract the whole archive. In the extracted DeltaPet folder, run:
 
 ```sh
 ./deltapet

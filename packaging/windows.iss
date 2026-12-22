@@ -1,7 +1,7 @@
 [Setup]
 AppId=io.github.rlaope.DesktopParty
 AppName=DeltaPet
-AppVersion=1.3.2
+AppVersion=1.3.3
 AppPublisher=rlaope
 DefaultDirName={localappdata}\Programs\DeltaPet
 PrivilegesRequired=lowest

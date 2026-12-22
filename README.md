@@ -6,8 +6,8 @@ Kris, Susie and Ralsei walk around your desktop. Pick a companion, drag them som
 
 - **Windows 10/11 x64** — Run the installer, then double-click DeltaPet on your desktop. Launching it again brings back a hidden party.
 - **Apple Silicon** — Use the standard Mac download (macOS 13 or later). This universal app also runs on Intel Macs with macOS 13 or later.
-- **Intel Mac** — Use the [Intel download](https://github.com/rlaope/deltapet/releases/download/v1.3.2/DeltaPet-Intel-Mac.dmg) for macOS 10.15 Catalina or later.
-- **Linux x86-64** — [Download the Linux archive](https://github.com/rlaope/deltapet/releases/download/v1.3.2/DeltaPet-Linux-x86_64.tar.gz), extract it and run `./deltapet` or `./install.sh` inside the DeltaPet folder. See [Linux setup](Linux/README.md) for dependencies and Wayland support.
+- **Intel Mac** — Use the [Intel download](https://github.com/rlaope/deltapet/releases/download/v1.3.3/DeltaPet-Intel-Mac.dmg) for macOS 10.15 Catalina or later.
+- **Linux x86-64** — [Download the Linux archive](https://github.com/rlaope/deltapet/releases/download/v1.3.3/DeltaPet-Linux-x86_64.tar.gz), extract it and run `./deltapet` or `./install.sh` inside the DeltaPet folder. See [Linux setup](Linux/README.md) for dependencies and Wayland support.
 
 On either Mac, open the disk image, drag DeltaPet to Applications, then open it. Click the red SOUL in the menu bar to hide, show, restart or quit the app. To launch it after quitting, open DeltaPet in Applications.
 

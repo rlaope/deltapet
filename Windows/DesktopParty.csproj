@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>DeltaPet</AssemblyName>
     <Product>DeltaPet</Product>
-    <Version>1.3.2</Version>
+    <Version>1.3.3</Version>
     <ApplicationIcon>Party.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

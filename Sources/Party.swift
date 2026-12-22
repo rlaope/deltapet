@@ -36,6 +36,10 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
         for h in Hero.allCases { pets.append(Companion(h,party:self)) }
         effect.contentView = fx
         fx.art = art
+        // The pets live on every Space. A hidden, reused picker must instead
+        // follow the Space that receives the next right-click.
+        chooser.collectionBehavior = [.moveToActiveSpace, .transient, .fullScreenAuxiliary, .ignoresCycle]
+        if #available(macOS 13.0, *) { chooser.collectionBehavior.insert(.canJoinAllApplications) }
         chooser.contentView = menu
         chooser.level = NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue+2)
         effect.level = NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue+1)
@@ -66,6 +70,8 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
         installStatus()
         NotificationCenter.default.addObserver(self, selector:#selector(screensChanged),
             name:NSApplication.didChangeScreenParametersNotification,object:nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector:#selector(activeSpaceChanged),
+            name:NSWorkspace.activeSpaceDidChangeNotification, object:nil)
         monitor = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown]) { [weak self] _ in
             self?.dismiss()
         }
@@ -178,6 +184,16 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
         prefs.set(!menu.fireSoundOn,forKey:"fireMuted")
         prefs.set(Int(scale),forKey:"zoom")
     }
+    @objc func activeSpaceChanged() {
+        // A desktop switch can swallow mouseUp. Keep positions and the camp
+        // intact, but release the old gesture and any paused menu audio.
+        dismiss()
+        for pet in pets where pet.pressed != nil {
+            if pet.dragged && camp == nil { pet.home = pet.feet }
+            pet.pressed = nil
+            pet.dragged = false
+        }
+    }
     @objc func screensChanged() {
         dismiss()
         for pet in pets { pet.place(pet.home) }
@@ -194,6 +210,8 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
     }
     func tick(_ cursor: Point) {
         guard !hidden else { return }
+        // Window ordering outlives a Space even when the panel isn't onscreen.
+        if chooser.isVisible && !chooser.isOnActiveSpace { dismiss() }
         if chooser.isVisible {
             menu.updateHover(cursor-chooser.frame.origin)
         } else if let camp {
@@ -211,7 +229,11 @@ final class Party: NSObject, NSMenuDelegate, NSApplicationDelegate {
         for pet in pets { pet.sync(cursor) }
     }
     func toggleChooser(_ pet: Companion) {
-        if chooser.isVisible { dismiss(); return }
+        if chooser.isVisible {
+            let alreadyHere = chooser.isOnActiveSpace && chooser.frame.intersects(screen(pet.feet))
+            dismiss()
+            if alreadyHere { return }
+        }
         anchor = pet.feet
         menu.source = pet.hero
         menu.selected = active
