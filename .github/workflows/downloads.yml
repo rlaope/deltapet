@@ -1,0 +1,117 @@
+name: Update download count
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: downloads-data
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compute and publish download counts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime, json, os, re, subprocess, tempfile, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GITHUB_TOKEN"]
+          checksum_re = re.compile(r"(?:^sha256sums|\.(?:sha256|sha512|sig|asc|txt)$)", re.I)
+
+          total = 0
+          platforms = {"windows": 0, "mac": 0, "intelMac": 0, "linux": 0}
+
+          for page in range(1, 11):
+              url = f"https://api.github.com/repos/{repo}/releases?per_page=100&page={page}"
+              req = urllib.request.Request(url, headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "User-Agent": "deltapet-download-counter",
+              })
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  releases = json.loads(resp.read().decode("utf-8"))
+              if not isinstance(releases, list):
+                  break
+              for release in releases:
+                  if release.get("draft"):
+                      continue
+                  for asset in release.get("assets") or []:
+                      name = str(asset.get("name") or "")
+                      if checksum_re.search(name):
+                          continue
+                      count = int(asset.get("download_count") or 0)
+                      total += count
+                      if re.search(r"intel-mac", name, re.I):
+                          platforms["intelMac"] += count
+                      elif re.search(r"mac", name, re.I):
+                          platforms["mac"] += count
+                      elif re.search(r"windows", name, re.I):
+                          platforms["windows"] += count
+                      elif re.search(r"linux", name, re.I):
+                          platforms["linux"] += count
+              if len(releases) < 100:
+                  break
+
+          payload = {
+              "total": total,
+              "platforms": platforms,
+              "updatedAt": int(datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000),
+          }
+          print("Computed:", json.dumps(payload))
+
+          remote = f"https://x-access-token:{token}@github.com/{repo}.git"
+          with tempfile.TemporaryDirectory() as tmp:
+              def git(*args, check=True, capture=False):
+                  return subprocess.run(
+                      ["git", *args],
+                      cwd=tmp,
+                      check=check,
+                      text=True,
+                      capture_output=capture,
+                  )
+
+              git("init", "-q")
+              git("remote", "add", "origin", remote)
+
+              existing = None
+              fetched = git("fetch", "--depth=1", "origin", "downloads-data", check=False, capture=True)
+              if fetched.returncode == 0:
+                  shown = git("show", "FETCH_HEAD:downloads.json", check=False, capture=True)
+                  if shown.returncode == 0:
+                      try:
+                          existing = json.loads(shown.stdout)
+                      except json.JSONDecodeError:
+                          existing = None
+
+              if (
+                  isinstance(existing, dict)
+                  and existing.get("total") == payload["total"]
+                  and existing.get("platforms") == payload["platforms"]
+              ):
+                  print("Download count unchanged; skipping push.")
+                  raise SystemExit(0)
+
+              git("checkout", "--orphan", "downloads-data")
+              with open(os.path.join(tmp, "downloads.json"), "w", encoding="utf-8") as f:
+                  json.dump(payload, f, separators=(",", ":"))
+                  f.write("\n")
+              git("config", "user.name", "github-actions[bot]")
+              git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+              git("add", "downloads.json")
+              git("commit", "-q", "-m", f"Update download count ({total})")
+              git("push", "--force", "origin", "downloads-data")
+              print("Published updated downloads.json to downloads-data branch.")
+          PY

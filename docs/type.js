@@ -46,6 +46,7 @@ font.src = 'letters.png';
 
 const DOWNLOADS_CACHE_KEY = 'deltapet:downloads:v1';
 const DOWNLOADS_CACHE_TTL_MS = 60_000;
+const DOWNLOADS_SNAPSHOT_URL = 'https://raw.githubusercontent.com/rlaope/deltapet/downloads-data/downloads.json';
 const CHECKSUM_ASSET_RE = /(?:^sha256sums|\.(?:sha256|sha512|sig|asc|txt)$)/i;
 
 function readDownloadCache() {
@@ -82,6 +83,14 @@ function showDownloadCount(link, data) {
   link.hidden = false;
 }
 
+async function fetchDownloadSnapshot() {
+  const res = await fetch(DOWNLOADS_SNAPSHOT_URL);
+  if (!res.ok) throw new Error(`Snapshot ${res.status}`);
+  const data = await res.json();
+  if (!data || typeof data.total !== 'number') throw new Error('Invalid snapshot');
+  return { total: data.total, platforms: data.platforms || {}, updatedAt: Date.now() };
+}
+
 async function fetchDownloadStats() {
   let total = 0;
   const platforms = { windows: 0, mac: 0, intelMac: 0, linux: 0 };
@@ -113,14 +122,21 @@ async function fetchDownloadStats() {
 
 const downloadsLink = document.querySelector('[data-downloads]');
 if (downloadsLink) {
-  const cached = readDownloadCache();
-  if (cached) showDownloadCount(downloadsLink, cached);
-  if (!cached || Date.now() - (cached.updatedAt || 0) >= DOWNLOADS_CACHE_TTL_MS) {
-    fetchDownloadStats()
-      .then(stats => {
-        writeDownloadCache(stats);
-        showDownloadCount(downloadsLink, stats);
-      })
-      .catch(() => {});
+  let best = readDownloadCache();
+  if (best) showDownloadCount(downloadsLink, best);
+  const apply = (stats, authoritative) => {
+    if (!stats || typeof stats.total !== 'number' || stats.total <= 0) return;
+    if (!best || stats.total > best.total || (authoritative && stats.total !== best.total)) {
+      best = stats;
+      writeDownloadCache(best);
+      showDownloadCount(downloadsLink, best);
+    } else {
+      best = { ...best, updatedAt: Date.now() };
+      writeDownloadCache(best);
+    }
+  };
+  if (!best || Date.now() - (best.updatedAt || 0) >= DOWNLOADS_CACHE_TTL_MS) {
+    fetchDownloadSnapshot().then(s => apply(s, false)).catch(() => {});
+    fetchDownloadStats().then(s => apply(s, true)).catch(() => {});
   }
 }
