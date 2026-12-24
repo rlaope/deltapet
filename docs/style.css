@@ -11,7 +11,7 @@ canvas{display:block;max-width:100%;height:auto}
 .tree,.vine{position:absolute;background-repeat:no-repeat}
 .tree{width:122%;aspect-ratio:246/218;background-image:url(trees.png);background-size:260.163% auto;background-position:0 0;left:-33%;top:6%;transform:scaleX(-1)}
 .vine{width:min(100%,max(11vw,50vw - 555px));aspect-ratio:152/174;background-image:url(garden.png);background-size:421.0526% auto;background-position:10.24% 7.18%;bottom:5%;left:-4%;transform:scaleX(-1);clip-path:polygon(0 0,80% 0,80% 45%,100% 45%,100% 100%,0 100%);mix-blend-mode:screen}
-main{margin:auto 0;padding:clamp(36px,7vh,102px) 0 36px;width:min(92%,1100px);display:flex;flex-direction:column;align-items:center}
+main{margin:auto 0;padding:clamp(36px,7vh,102px) 0 24px;width:min(92%,1100px);display:flex;flex-direction:column;align-items:center}
 h1{display:block;width:min(82vw,65vh,600px);width:min(82vw,65svh,600px);margin:0}
 h1 svg{display:block;width:100%}
 .intro{font-size:clamp(14px,2vw,23px);margin:12px auto 0;max-width:92%}
@@ -33,6 +33,11 @@ small{font:13px/1.35 system-ui,sans-serif;color:#ccc}
 a:is(:hover,:focus-visible){color:#ffed00;outline:none}
 .downloads a:is(:hover,:focus-visible){border-color:currentColor}
 a:is(:hover,:focus-visible) canvas{filter:brightness(0) saturate(100%) invert(90%) sepia(97%) saturate(3000%) hue-rotate(2deg) brightness(105%)}
+.download-count{margin:clamp(14px,2vh,22px) 0 0;min-height:20px;display:flex;align-items:center;justify-content:center;font:15px/1 monospace;color:#ccc}
+.download-count a{display:inline-flex;align-items:center;opacity:.82;transition:opacity .15s}
+.download-count a[hidden]{display:none}
+.download-count a:is(:hover,:focus-visible){opacity:1}
+.download-count canvas{height:20px;width:auto}
 footer{padding:0 18px 26px;color:#ababab;font:12px/1.5 system-ui,sans-serif}
 footer p{margin:1px auto;max-width:min(90vw,620px);text-wrap:balance}
 nav{display:flex;align-items:center;justify-content:center;gap:18px;color:#fff;font:16px monospace;margin-bottom:10px}
@@ -59,18 +64,21 @@ nav canvas{height:22px;width:auto}
  strong canvas{max-height:min(6vw,23px)}
  .downloads{grid-template-columns:1fr;width:min(86vw,274px);gap:12px}
  .downloads a{min-height:74px;border-width:2px}
- .camp{margin:2svh auto;width:min(100%,35svh,400px)}
+ .camp{margin:1.6svh auto;width:min(100%,33svh,380px)}
  .tree{top:-2%;width:142%;left:-55%}
  .vine{bottom:10%;width:124%;left:-44%;max-height:none}
- main{padding:clamp(52px,15vw,105px) 0 26px}
+ main{padding:clamp(42px,11vw,88px) 0 14px}
  h1{width:78vw}
  .intro canvas{width:min(73vw,340px)}
- footer{font-size:11px;padding-bottom:18px}
+ .download-count{margin-top:12px;min-height:18px}
+ .download-count canvas{height:18px}
+ footer{font-size:11px;padding-bottom:14px}
  footer p{max-width:86vw}
 }
 @media(max-width:730px) and (max-height:740px){
- main{padding-block:clamp(35px,8svh,60px) 24px}
- .camp{width:min(100%,31svh);margin:1svh auto}
- .downloads{gap:10px}
- .downloads a{min-height:64px;padding:8px 4px;gap:4px}
+ main{padding-block:clamp(28px,6svh,52px) 12px}
+ .camp{width:min(100%,28svh);margin:1svh auto}
+ .downloads{gap:9px}
+ .downloads a{min-height:60px;padding:7px 4px;gap:3px}
+ .download-count{margin-top:10px}
 }
